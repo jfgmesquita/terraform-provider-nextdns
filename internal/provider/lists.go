@@ -11,7 +11,7 @@ import (
 	"github.com/jfgmesquita/terraform-provider-nextdns/internal/nextdns"
 )
 
-// emptyStringSet is the default for optional lists of IDs, such as tlds.
+// emptyStringSet is the default for optional lists of IDs, such as blocklists.
 func emptyStringSet() types.Set {
 	return types.SetValueMust(types.StringType, []attr.Value{})
 }
