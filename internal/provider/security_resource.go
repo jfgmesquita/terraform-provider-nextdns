@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -32,54 +33,62 @@ type SecurityResource struct {
 
 // SecurityResourceModel maps the resource schema to Go values.
 type SecurityResourceModel struct {
-	ProfileID                types.String `tfsdk:"profile_id"`
-	ThreatIntelligenceFeeds  types.Bool   `tfsdk:"threat_intelligence_feeds"`
-	AIThreatDetection        types.Bool   `tfsdk:"ai_threat_detection"`
-	GoogleSafeBrowsing       types.Bool   `tfsdk:"google_safe_browsing"`
-	Cryptojacking            types.Bool   `tfsdk:"cryptojacking"`
-	DNSRebinding             types.Bool   `tfsdk:"dns_rebinding"`
-	IDNHomographs            types.Bool   `tfsdk:"idn_homographs"`
-	Typosquatting            types.Bool   `tfsdk:"typosquatting"`
-	DGA                      types.Bool   `tfsdk:"dga"`
-	NRD                      types.Bool   `tfsdk:"nrd"`
-	NewlyActiveDomains       types.Bool   `tfsdk:"newly_active_domains"`
-	FreeHostingDomains       types.Bool   `tfsdk:"free_hosting_domains"`
-	DDNS                     types.Bool   `tfsdk:"ddns"`
-	TunnelingEndpoints       types.Bool   `tfsdk:"tunneling_endpoints"`
-	DataDropServices         types.Bool   `tfsdk:"data_drop_services"`
-	ResidentialHosting       types.Bool   `tfsdk:"residential_hosting"`
-	UntrustedCertificates    types.Bool   `tfsdk:"untrusted_certificates"`
-	DNSPayloadDelivery       types.Bool   `tfsdk:"dns_payload_delivery"`
-	DecentralizedWebGateways types.Bool   `tfsdk:"decentralized_web_gateways"`
-	HighRiskTLDs             types.Bool   `tfsdk:"high_risk_tlds"`
-	Parking                  types.Bool   `tfsdk:"parking"`
-	CSAM                     types.Bool   `tfsdk:"csam"`
-	TLDs                     types.Set    `tfsdk:"tlds"`
+	ProfileID                       types.String `tfsdk:"profile_id"`
+	ThreatIntelligenceFeeds         types.Bool   `tfsdk:"threat_intelligence_feeds"`
+	AIThreatDetection               types.Bool   `tfsdk:"ai_threat_detection"`
+	GoogleSafeBrowsing              types.Bool   `tfsdk:"google_safe_browsing"`
+	Cryptojacking                   types.Bool   `tfsdk:"cryptojacking"`
+	DNSRebinding                    types.Bool   `tfsdk:"dns_rebinding"`
+	IDNHomographs                   types.Bool   `tfsdk:"idn_homographs"`
+	Typosquatting                   types.Bool   `tfsdk:"typosquatting"`
+	DGA                             types.Bool   `tfsdk:"dga"`
+	NRD                             types.Bool   `tfsdk:"nrd"`
+	NewlyActiveDomains              types.Bool   `tfsdk:"newly_active_domains"`
+	AlgorithmicallyGeneratedDomains types.Bool   `tfsdk:"algorithmically_generated_domains"`
+	FreeHostingDomains              types.Bool   `tfsdk:"free_hosting_domains"`
+	DDNS                            types.Bool   `tfsdk:"ddns"`
+	TunnelingEndpoints              types.Bool   `tfsdk:"tunneling_endpoints"`
+	DataDropServices                types.Bool   `tfsdk:"data_drop_services"`
+	ResidentialHosting              types.Bool   `tfsdk:"residential_hosting"`
+	UntrustedCertificates           types.Bool   `tfsdk:"untrusted_certificates"`
+	DNSPayloadDelivery              types.Bool   `tfsdk:"dns_payload_delivery"`
+	DecentralizedWebGateways        types.Bool   `tfsdk:"decentralized_web_gateways"`
+	HighRiskTLDs                    types.Bool   `tfsdk:"high_risk_tlds"`
+	Parking                         types.Bool   `tfsdk:"parking"`
+	CSAM                            types.Bool   `tfsdk:"csam"`
+	TLDs                            types.Set    `tfsdk:"tlds"`
 }
 
 // securityToggles describes every on/off setting, by attribute name.
 var securityToggles = map[string]string{
-	"threat_intelligence_feeds":  "Block domains known to distribute malware, launch phishing attacks and host command-and-control servers using a blend of the most reputable threat intelligence feeds — all updated in real time.",
-	"ai_threat_detection":        "Block millions of threats detected by NextDNS's AI technology — a proprietary AI engine designed from the ground up for DNS with hundreds of signals, terabytes of training data and real-time decision making. Includes IDN homographs, typosquatting, combosquatting, DGA domains, brand impersonation, credential harvesting, malware delivery, and decoy websites used to conceal malicious infrastructure.",
-	"google_safe_browsing":       "Block malware and phishing domains using Google Safe Browsing — a technology that examines billions of URLs per day looking for unsafe websites. Unlike the version embedded in some browsers, this does not associate your public IP address with threats and does not allow bypassing the block.",
-	"cryptojacking":              "Block cryptocurrency mining domains to help prevent cryptojacking — the unauthorized use of your devices to mine cryptocurrency.",
-	"dns_rebinding":              "Block DNS responses containing local network addresses to help protect your devices from DNS rebinding attacks.",
-	"idn_homographs":             "Block internationalized domain names (IDNs) that impersonate other domains using look-alike characters — e.g., replacing the Latin letter “e” with the Cyrillic letter “е”.",
-	"typosquatting":              "Block domains registered by malicious actors that target users who incorrectly type a website address into their browser — e.g., gooogle.com instead of google.com.",
-	"dga":                        "Block domains generated by Domain Generation Algorithms (DGA) and used by various families of malware as rendezvous points with their command-and-control servers.",
-	"nrd":                        "Block domains registered less than 30 days ago. Those domains are known to be favored by threat actors to launch malicious campaigns.",
-	"newly_active_domains":       "Block domains that are being accessed for the first time or have historically low activity. This prevents zero-day attacks and \"sleeper\" threats by requiring a proven footprint of legitimate usage before a domain is trusted, effectively neutralizing attempts to \"pre-warm\" malicious domains.",
-	"free_hosting_domains":       "Block the default subdomains provided by free web hosting services (e.g., *.pages.dev, *.vercel.app, *.netlify.app). These \"Free Hosting Domains\" (FHDs) are heavily abused by attackers to host phishing sites and bypass reputation filters. This setting does not affect legitimate websites that use these providers behind a custom domain name.",
-	"ddns":                       "Block Dynamic DNS (DDNS) hostnames. DDNS services let malicious actors quickly set up hostnames for free and without any validation or identity verification. While legit DDNS hostnames are rarely accessed in everyday use, their malicious counterparts are heavily used in phishing campaigns. If you are using DDNS, note that this setting will not block the DDNS services' own website or their update API.",
-	"tunneling_endpoints":        "Block services that tunnel local traffic to the public internet (e.g., ngrok, Cloudflare Tunnel). These tools are frequently used by attackers to bypass firewalls and host phishing pages on random subdomains while concealing their underlying infrastructure.",
-	"data_drop_services":         "Block access to dedicated services for sharing text, files, and JSON/configuration data or collecting incoming data, including webhook requests, DNS queries, and email. This includes legitimate uses of these services.",
-	"residential_hosting":        "Block domains that resolve to residential IP ranges (ISPs) rather than commercial data centers. Legitimate web services are rarely hosted on consumer connections, while botnet C2 servers and phishing proxies frequently run on compromised home routers.",
-	"untrusted_certificates":     "Block domains that serve SSL/TLS certificates signed by untrusted or unknown Certificate Authorities (e.g., self-signed). While legitimate websites almost exclusively use trusted certificates, nearly 60% of commodity malware Command-and-Control (C2) servers rely on self-signed certificates or certificates issued by untrusted authorities to encrypt their traffic without leaving a paper trail.",
-	"dns_payload_delivery":       "Limit the data DNS responses can carry to disrupt the delivery of hidden commands or payloads to your devices, while preserving everyday browsing.",
-	"decentralized_web_gateways": "Block public gateways that bridge the decentralized web (e.g., IPFS) to standard browsers. Attackers heavily abuse these services to host \"immutable\" phishing pages and malware, allowing threats to persist by evading traditional takedowns and reputation filters.",
-	"high_risk_tlds":             "Automatically block Top-Level Domains (TLDs) that are statistically dominated by malicious activity — e.g., .zip, .mov, .top. The list is updated in real time based on global abuse reputation data, protecting you from vast networks of cheap, disposable domains used for phishing and spam without requiring manual configuration.",
-	"parking":                    "Block parked domains: single-page websites often laden with ads and devoid of any value. Parked domain monetization can expose visitors to scams, phishing pages, and malicious downloads through advertising networks and redirects.",
-	"csam":                       "Block domains hosting child sexual abuse material with the help of Project Arachnid, operated by the Canadian Centre for Child Protection. No information is transmitted back to Project Arachnid when a domain is blocked.",
+	"threat_intelligence_feeds":         "Block domains known to distribute malware, launch phishing attacks and host command-and-control servers using a blend of the most reputable threat intelligence feeds — all updated in real time.",
+	"ai_threat_detection":               "Block millions of threats detected by NextDNS's AI technology — a proprietary AI engine designed from the ground up for DNS with hundreds of signals, terabytes of training data and real-time decision making. Includes IDN homographs, typosquatting, combosquatting, DGA domains, brand impersonation, credential harvesting, malware delivery, and decoy websites used to conceal malicious infrastructure.",
+	"google_safe_browsing":              "Block malware and phishing domains using Google Safe Browsing — a technology that examines billions of URLs per day looking for unsafe websites. Unlike the version embedded in some browsers, this does not associate your public IP address with threats and does not allow bypassing the block.",
+	"cryptojacking":                     "Block cryptocurrency mining domains to help prevent cryptojacking — the unauthorized use of your devices to mine cryptocurrency.",
+	"dns_rebinding":                     "Block DNS responses containing local network addresses to help protect your devices from DNS rebinding attacks.",
+	"nrd":                               "Block domains registered less than 30 days ago. Those domains are known to be favored by threat actors to launch malicious campaigns.",
+	"newly_active_domains":              "Block domains that are being accessed for the first time or have historically low activity. This prevents zero-day attacks and \"sleeper\" threats by requiring a proven footprint of legitimate usage before a domain is trusted, effectively neutralizing attempts to \"pre-warm\" malicious domains.",
+	"algorithmically_generated_domains": "Block domains with random-looking character strings, word combinations or numbered sequences. Attackers often use these domains to rapidly rotate their infrastructure and evade detection.",
+	"free_hosting_domains":              "Block the default subdomains provided by free web hosting services (e.g., *.pages.dev, *.vercel.app, *.netlify.app). These \"Free Hosting Domains\" (FHDs) are heavily abused by attackers to host phishing sites and bypass reputation filters. This setting does not affect legitimate websites that use these providers behind a custom domain name.",
+	"ddns":                              "Block Dynamic DNS (DDNS) hostnames. DDNS services let malicious actors quickly set up hostnames for free and without any validation or identity verification. While legit DDNS hostnames are rarely accessed in everyday use, their malicious counterparts are heavily used in phishing campaigns. If you are using DDNS, note that this setting will not block the DDNS services' own website or their update API.",
+	"tunneling_endpoints":               "Block services that tunnel local traffic to the public internet (e.g., ngrok, Cloudflare Tunnel). These tools are frequently used by attackers to bypass firewalls and host phishing pages on random subdomains while concealing their underlying infrastructure.",
+	"data_drop_services":                "Block access to dedicated services for sharing text, files, and JSON/configuration data or collecting incoming data, including webhook requests, DNS queries, and email. This includes legitimate uses of these services.",
+	"residential_hosting":               "Block domains that resolve to residential IP ranges (ISPs) rather than commercial data centers. Legitimate web services are rarely hosted on consumer connections, while botnet C2 servers and phishing proxies frequently run on compromised home routers.",
+	"untrusted_certificates":            "Block domains that serve SSL/TLS certificates signed by untrusted or unknown Certificate Authorities (e.g., self-signed). While legitimate websites almost exclusively use trusted certificates, nearly 60% of commodity malware Command-and-Control (C2) servers rely on self-signed certificates or certificates issued by untrusted authorities to encrypt their traffic without leaving a paper trail.",
+	"dns_payload_delivery":              "Limit the data DNS responses can carry to disrupt the delivery of hidden commands or payloads to your devices, while preserving everyday browsing.",
+	"decentralized_web_gateways":        "Block public gateways that bridge the decentralized web (e.g., IPFS) to standard browsers. Attackers heavily abuse these services to host \"immutable\" phishing pages and malware, allowing threats to persist by evading traditional takedowns and reputation filters.",
+	"high_risk_tlds":                    "Automatically block Top-Level Domains (TLDs) that are statistically dominated by malicious activity — e.g., .zip, .mov, .top. The list is updated in real time based on global abuse reputation data, protecting you from vast networks of cheap, disposable domains used for phishing and spam without requiring manual configuration.",
+	"parking":                           "Block parked domains: single-page websites often laden with ads and devoid of any value. Parked domain monetization can expose visitors to scams, phishing pages, and malicious downloads through advertising networks and redirects.",
+	"csam":                              "Block domains hosting child sexual abuse material with the help of Project Arachnid, operated by the Canadian Centre for Child Protection. No information is transmitted back to Project Arachnid when a domain is blocked.",
+}
+
+// deprecatedSecurityToggles are options NextDNS no longer supports: it accepts
+// them but ignores them. They stay so existing configurations keep working, but
+// are never sent to NextDNS. The value says what to use instead.
+var deprecatedSecurityToggles = map[string]string{
+	"dga":            "Use `algorithmically_generated_domains` instead.",
+	"idn_homographs": "AI-Driven Threat Detection (`ai_threat_detection`) now covers IDN homographs.",
+	"typosquatting":  "AI-Driven Threat Detection (`ai_threat_detection`) now covers typosquatting.",
 }
 
 // togglePair links one Terraform attribute to its field in the API struct.
@@ -95,11 +104,9 @@ func securityTogglePairs(m *SecurityResourceModel, s *nextdns.Security) []toggle
 		{&m.GoogleSafeBrowsing, &s.GoogleSafeBrowsing},
 		{&m.Cryptojacking, &s.Cryptojacking},
 		{&m.DNSRebinding, &s.DNSRebinding},
-		{&m.IDNHomographs, &s.IDNHomographs},
-		{&m.Typosquatting, &s.Typosquatting},
-		{&m.DGA, &s.DGA},
 		{&m.NRD, &s.NRD},
 		{&m.NewlyActiveDomains, &s.NewlyActiveDomains},
+		{&m.AlgorithmicallyGeneratedDomains, &s.AlgorithmicallyGeneratedDomains},
 		{&m.FreeHostingDomains, &s.FreeHostingDomains},
 		{&m.DDNS, &s.DDNS},
 		{&m.TunnelingEndpoints, &s.TunnelingEndpoints},
@@ -128,7 +135,8 @@ func (r *SecurityResource) Schema(ctx context.Context, req resource.SchemaReques
 			},
 		},
 		"tlds": schema.SetAttribute{
-			MarkdownDescription: "Block all domains and subdomains belonging to specific top-level domains (TLDs). Values are TLDs without the dot, for example, `[\"zip\", \"mov\"]`.",
+			MarkdownDescription: "NextDNS no longer blocks the TLDs in this list. Use `high_risk_tlds` instead.",
+			DeprecationMessage:  "NextDNS no longer blocks the TLDs in this list. Use high_risk_tlds instead.",
 			ElementType:         types.StringType,
 			Optional:            true,
 			Computed:            true,
@@ -138,6 +146,16 @@ func (r *SecurityResource) Schema(ctx context.Context, req resource.SchemaReques
 	for name, description := range securityToggles {
 		attributes[name] = schema.BoolAttribute{
 			MarkdownDescription: description + " Defaults to `false`.",
+			Optional:            true,
+			Computed:            true,
+			Default:             booldefault.StaticBool(false),
+		}
+	}
+	for name, hint := range deprecatedSecurityToggles {
+		message := "NextDNS no longer supports this option and ignores it. " + hint
+		attributes[name] = schema.BoolAttribute{
+			MarkdownDescription: message + " Defaults to `false`.",
+			DeprecationMessage:  strings.ReplaceAll(message, "`", ""),
 			Optional:            true,
 			Computed:            true,
 			Default:             booldefault.StaticBool(false),
@@ -208,9 +226,16 @@ func (r *SecurityResource) Read(ctx context.Context, req resource.ReadRequest, r
 		*p.tf = types.BoolValue(*p.api)
 	}
 
-	tlds, diags := listItemsToSet(ctx, security.TLDs)
-	resp.Diagnostics.Append(diags...)
-	data.TLDs = tlds
+	// Deprecated options are not read from NextDNS: keep their values from the
+	// state, or set their defaults after an import.
+	for _, b := range []*types.Bool{&data.DGA, &data.IDNHomographs, &data.Typosquatting} {
+		if b.IsNull() {
+			*b = types.BoolValue(false)
+		}
+	}
+	if data.TLDs.IsNull() {
+		data.TLDs = emptyStringSet()
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -230,19 +255,14 @@ func (r *SecurityResource) Update(ctx context.Context, req resource.UpdateReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-// update sends every setting in data to NextDNS.
+// update sends every setting in data to NextDNS, except the deprecated ones.
 func (r *SecurityResource) update(ctx context.Context, data *SecurityResourceModel) diag.Diagnostics {
 	security := &nextdns.Security{}
 	for _, p := range securityTogglePairs(data, security) {
 		*p.api = p.tf.ValueBool()
 	}
 
-	tlds, diags := setToListItems(ctx, data.TLDs)
-	if diags.HasError() {
-		return diags
-	}
-	security.TLDs = tlds
-
+	var diags diag.Diagnostics
 	if err := r.client.UpdateSecurity(ctx, data.ProfileID.ValueString(), security); err != nil {
 		diags.AddError("Error updating NextDNS security settings", err.Error())
 	}
