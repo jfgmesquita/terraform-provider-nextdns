@@ -28,15 +28,17 @@ func TestAccPrivacyResource(t *testing.T) {
 			// Set lists and one setting.
 			{
 				Config: testAccPrivacyResourceConfig(name, `
-  blocklists         = ["nextdns-recommended", "oisd"]
-  natives            = ["apple"]
-  disguised_trackers = true
+  blocklists          = ["nextdns-recommended", "oisd"]
+  natives             = ["apple"]
+  rotating_ad_domains = true
+  disguised_trackers  = true
 `),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("blocklists"), knownvalue.SetExact([]knownvalue.Check{
 						knownvalue.StringExact("nextdns-recommended"),
 						knownvalue.StringExact("oisd"),
 					})),
+					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("rotating_ad_domains"), knownvalue.Bool(true)),
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("disguised_trackers"), knownvalue.Bool(true)),
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("allow_affiliate"), knownvalue.Bool(false)),
 				},
@@ -65,6 +67,7 @@ func TestAccPrivacyResource(t *testing.T) {
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("blocklists"), knownvalue.SetSizeExact(1)),
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("natives"), knownvalue.SetSizeExact(2)),
+					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("rotating_ad_domains"), knownvalue.Bool(false)),
 					statecheck.ExpectKnownValue("nextdns_privacy.test", tfjsonpath.New("disguised_trackers"), knownvalue.Bool(false)),
 				},
 			},

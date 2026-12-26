@@ -27,8 +27,9 @@ resource "nextdns_privacy" "office" {
   # IDs from https://api.nextdns.io/privacy/natives
   natives = ["apple", "windows"]
 
-  disguised_trackers = true
-  allow_affiliate    = false
+  rotating_ad_domains = true
+  disguised_trackers  = true
+  allow_affiliate     = false
 }
 ```
 
@@ -41,10 +42,11 @@ resource "nextdns_privacy" "office" {
 
 ### Optional
 
-- `allow_affiliate` (Boolean) Allow affiliate & tracking domains common on deals websites, in emails or in search results. Those usually only get called after manually clicking on a link. Your IP address will automatically be hidden from those websites to preserve your privacy. Defaults to `false`.
+- `allow_affiliate` (Boolean) Allow tracking links in emails, search results, and deal websites. These are only triggered by a click. Your IP address is automatically hidden from tracking services to protect your privacy. Defaults to `false`.
 - `blocklists` (Set of String) Block ads & trackers using the most popular blocklists available — all updated in real time. Values are blocklist IDs, for example, `["nextdns-recommended", "oisd"]`. The available IDs are listed at https://api.nextdns.io/privacy/blocklists.
 - `disguised_trackers` (Boolean) Automatically detect and block third-party trackers disguising themselves as first-party to circumvent browser privacy protections like ITP. Defaults to `false`.
 - `natives` (Set of String) Block trackers — often operating at the operating system level — that monitor a broad range of your activity on a device. This could include all the websites you visit, everything you type or your location at all times. Values are vendor IDs, for example, `["apple", "windows"]`. The available IDs are listed at https://api.nextdns.io/privacy/natives.
+- `rotating_ad_domains` (Boolean) Block ads that hide behind constantly changing domains. New domains can be blocked instantly by identifying the advertising infrastructure behind them — before popular blocklists have time to catch up. Defaults to `false`.
 
 ## Import
 
