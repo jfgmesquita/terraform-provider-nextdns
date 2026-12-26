@@ -278,3 +278,84 @@ func TestDoStopsWaitingWhenCancelled(t *testing.T) {
 	default:
 	}
 }
+
+// rateLimitBody is what NextDNS answers with HTTP 429.
+const rateLimitBody = `{"errors":[{"code":"rateLimit"}]}`
+
+// newRateLimitedClient returns a client whose fake server answers the first
+// limited requests with HTTP 429, then HTTP 204. It counts the requests and
+// checks that each one carries the whole body.
+func newRateLimitedClient(t *testing.T, limited int32) (*Client, *atomic.Int32) {
+	t.Helper()
+
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if string(body) != `{"name":"Office"}` {
+			t.Errorf("body = %q, want the whole body on every try", body)
+		}
+		if requests.Add(1) <= limited {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, rateLimitBody)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClient("test-key")
+	client.BaseURL = server.URL
+	return client, &requests
+}
+
+func TestDoRetriesWhenRateLimited(t *testing.T) {
+	client, requests := newRateLimitedClient(t, 2)
+	client.rateLimitWaits = []time.Duration{0, 0, 0}
+
+	err := client.Do(t.Context(), http.MethodPatch, "/profiles/abc123", map[string]string{"name": "Office"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := requests.Load(); got != 3 {
+		t.Errorf("requests = %d, want 3", got)
+	}
+}
+
+func TestDoGivesUpWhenStillRateLimited(t *testing.T) {
+	client, requests := newRateLimitedClient(t, 100)
+	client.rateLimitWaits = []time.Duration{0, 0}
+
+	err := client.Do(t.Context(), http.MethodPatch, "/profiles/abc123", map[string]string{"name": "Office"}, nil)
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("error = %v, want the HTTP 429 error", err)
+	}
+	if got := requests.Load(); got != 3 {
+		t.Errorf("requests = %d, want 3 (one try and two retries)", got)
+	}
+}
+
+func TestDoStopsRetryingWhenCancelled(t *testing.T) {
+	client, requests := newRateLimitedClient(t, 100)
+	client.rateLimitWaits = []time.Duration{time.Hour}
+
+	// The first request takes a few milliseconds, so the deadline falls
+	// during the one-hour wait.
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := client.Do(ctx, http.MethodPatch, "/profiles/abc123", map[string]string{"name": "Office"}, nil)
+
+	// Only the wait returns the context's error as it is; a cancelled request
+	// would wrap it with the method and path.
+	if err != context.DeadlineExceeded {
+		t.Errorf("error = %v, want context.DeadlineExceeded from the wait", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("Do returned after %s, want right after the cancellation", elapsed)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
+	}
+}

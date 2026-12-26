@@ -28,6 +28,11 @@ type Client struct {
 	// using one lock per profile ID.
 	mu           sync.Mutex
 	profileLocks map[string]chan struct{}
+
+	// NextDNS answers HTTP 429 after about 300 requests a minute, without
+	// saying when to try again. These are the waits before each new try;
+	// together they last longer than one minute.
+	rateLimitWaits []time.Duration
 }
 
 // NewClient returns a client that authenticates with the given API key.
@@ -39,6 +44,10 @@ func NewClient(apiKey string) *Client {
 			// NextDNS can take close to a minute to answer some requests.
 			Timeout:       2 * time.Minute,
 			CheckRedirect: checkRedirect,
+		},
+		rateLimitWaits: []time.Duration{
+			5 * time.Second, 10 * time.Second, 20 * time.Second,
+			30 * time.Second, 30 * time.Second, 30 * time.Second,
 		},
 	}
 }
@@ -124,34 +133,31 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		}
 	}
 
-	var reqBody io.Reader
+	var payload []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return fmt.Errorf("encoding request body: %w", err)
 		}
-		reqBody = bytes.NewReader(b)
+		payload = b
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, reqBody)
-	if err != nil {
-		return fmt.Errorf("creating request: %w", err)
+	// When NextDNS rate limits the API key, wait and try again. A change
+	// keeps its profile's lock while it waits.
+	status, raw, err := c.send(ctx, method, path, payload)
+	for _, wait := range c.rateLimitWaits {
+		if status != http.StatusTooManyRequests {
+			break
+		}
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		status, raw, err = c.send(ctx, method, path, payload)
 	}
-	req.Header.Set("X-Api-Key", c.apiKey)
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	res, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
-	}
-	defer res.Body.Close()
-
-	raw, err := io.ReadAll(res.Body)
-	if err != nil {
-		return fmt.Errorf("%s %s: reading response: %w", method, path, err)
+		return err
 	}
 
 	// Always try to read the body, whatever the status code: NextDNS sends
@@ -160,10 +166,10 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	parseErr := json.Unmarshal(raw, &parsed)
 
 	if len(parsed.Errors) > 0 {
-		return &APIError{StatusCode: res.StatusCode, Errors: parsed.Errors}
+		return &APIError{StatusCode: status, Errors: parsed.Errors}
 	}
-	if res.StatusCode >= 400 {
-		return &APIError{StatusCode: res.StatusCode, Body: strings.TrimSpace(string(raw))}
+	if status >= 400 {
+		return &APIError{StatusCode: status, Body: strings.TrimSpace(string(raw))}
 	}
 	if out == nil || len(raw) == 0 {
 		return nil
@@ -176,6 +182,37 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	}
 
 	return nil
+}
+
+// send sends one request and returns the status code and body of the answer.
+// If the body cannot be read, it still returns the status code.
+func (c *Client) send(ctx context.Context, method, path string, payload []byte) (int, []byte, error) {
+	var reqBody io.Reader
+	if payload != nil {
+		reqBody = bytes.NewReader(payload)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, reqBody)
+	if err != nil {
+		return 0, nil, fmt.Errorf("creating request: %w", err)
+	}
+	req.Header.Set("X-Api-Key", c.apiKey)
+	req.Header.Set("Accept", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	defer res.Body.Close()
+
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return res.StatusCode, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
+	}
+	return res.StatusCode, raw, nil
 }
 
 // profileLock returns the lock for changes to the given profile.
