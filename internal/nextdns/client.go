@@ -146,7 +146,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	// keeps its profile's lock while it waits.
 	status, raw, err := c.send(ctx, method, path, payload)
 	for _, wait := range c.rateLimitWaits {
-		if err != nil || status != http.StatusTooManyRequests {
+		if status != http.StatusTooManyRequests {
 			break
 		}
 		select {
@@ -185,6 +185,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 }
 
 // send sends one request and returns the status code and body of the answer.
+// If the body cannot be read, it still returns the status code.
 func (c *Client) send(ctx context.Context, method, path string, payload []byte) (int, []byte, error) {
 	var reqBody io.Reader
 	if payload != nil {
@@ -209,7 +210,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload []byte) 
 
 	raw, err := io.ReadAll(res.Body)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
+		return res.StatusCode, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
 	}
 	return res.StatusCode, raw, nil
 }

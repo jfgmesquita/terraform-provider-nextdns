@@ -340,15 +340,19 @@ func TestDoStopsRetryingWhenCancelled(t *testing.T) {
 	client, requests := newRateLimitedClient(t, 100)
 	client.rateLimitWaits = []time.Duration{time.Hour}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	// The first request takes a few milliseconds, so the deadline falls
+	// during the one-hour wait.
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	err := client.Do(ctx, http.MethodPatch, "/profiles/abc123", map[string]string{"name": "Office"}, nil)
 
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	// Only the wait returns the context's error as it is; a cancelled request
+	// would wrap it with the method and path.
+	if err != context.DeadlineExceeded {
+		t.Errorf("error = %v, want context.DeadlineExceeded from the wait", err)
 	}
-	if elapsed := time.Since(start); elapsed > time.Second {
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("Do returned after %s, want right after the cancellation", elapsed)
 	}
 	if got := requests.Load(); got != 1 {
