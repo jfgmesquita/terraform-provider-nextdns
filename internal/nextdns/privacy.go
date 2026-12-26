@@ -9,6 +9,7 @@ import (
 type Privacy struct {
 	Blocklists        []ListItem `json:"blocklists"`
 	Natives           []ListItem `json:"natives"`
+	RotatingAdDomains bool       `json:"rotatingAdDomains"`
 	DisguisedTrackers bool       `json:"disguisedTrackers"`
 	AllowAffiliate    bool       `json:"allowAffiliate"`
 }

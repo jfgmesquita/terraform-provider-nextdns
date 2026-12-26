@@ -11,6 +11,7 @@ resource "nextdns_privacy" "office" {
   # IDs from https://api.nextdns.io/privacy/natives
   natives = ["apple", "windows"]
 
-  disguised_trackers = true
-  allow_affiliate    = false
+  rotating_ad_domains = true
+  disguised_trackers  = true
+  allow_affiliate     = false
 }

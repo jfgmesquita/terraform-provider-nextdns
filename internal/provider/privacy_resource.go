@@ -35,6 +35,7 @@ type PrivacyResourceModel struct {
 	ProfileID         types.String `tfsdk:"profile_id"`
 	Blocklists        types.Set    `tfsdk:"blocklists"`
 	Natives           types.Set    `tfsdk:"natives"`
+	RotatingAdDomains types.Bool   `tfsdk:"rotating_ad_domains"`
 	DisguisedTrackers types.Bool   `tfsdk:"disguised_trackers"`
 	AllowAffiliate    types.Bool   `tfsdk:"allow_affiliate"`
 }
@@ -77,6 +78,14 @@ func (r *PrivacyResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Computed:    true,
 				Default:     setdefault.StaticValue(emptyStringSet()),
 			},
+			"rotating_ad_domains": schema.BoolAttribute{
+				MarkdownDescription: "Block ads that hide behind constantly changing domains. New domains can be blocked instantly " +
+					"by identifying the advertising infrastructure behind them — before popular blocklists have time to catch up. " +
+					"Defaults to `false`.",
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
+			},
 			"disguised_trackers": schema.BoolAttribute{
 				MarkdownDescription: "Automatically detect and block third-party trackers disguising themselves as first-party " +
 					"to circumvent browser privacy protections like ITP. Defaults to `false`.",
@@ -85,9 +94,8 @@ func (r *PrivacyResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Default:  booldefault.StaticBool(false),
 			},
 			"allow_affiliate": schema.BoolAttribute{
-				MarkdownDescription: "Allow affiliate & tracking domains common on deals websites, in emails or in search results. " +
-					"Those usually only get called after manually clicking on a link. " +
-					"Your IP address will automatically be hidden from those websites to preserve your privacy. Defaults to `false`.",
+				MarkdownDescription: "Allow tracking links in emails, search results, and deal websites. These are only triggered by a click. " +
+					"Your IP address is automatically hidden from tracking services to protect your privacy. Defaults to `false`.",
 				Optional: true,
 				Computed: true,
 				Default:  booldefault.StaticBool(false),
@@ -155,6 +163,7 @@ func (r *PrivacyResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 	data.Blocklists = blocklists
 	data.Natives = natives
+	data.RotatingAdDomains = types.BoolValue(privacy.RotatingAdDomains)
 	data.DisguisedTrackers = types.BoolValue(privacy.DisguisedTrackers)
 	data.AllowAffiliate = types.BoolValue(privacy.AllowAffiliate)
 
@@ -188,6 +197,7 @@ func (r *PrivacyResource) update(ctx context.Context, data *PrivacyResourceModel
 	privacy := &nextdns.Privacy{
 		Blocklists:        blocklists,
 		Natives:           natives,
+		RotatingAdDomains: data.RotatingAdDomains.ValueBool(),
 		DisguisedTrackers: data.DisguisedTrackers.ValueBool(),
 		AllowAffiliate:    data.AllowAffiliate.ValueBool(),
 	}

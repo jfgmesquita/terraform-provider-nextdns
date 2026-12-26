@@ -8,7 +8,7 @@ import (
 func TestGetPrivacy(t *testing.T) {
 	// Shortened from a real API response: blocklists carry extra details,
 	// which are ignored.
-	body := `{"data":{"disguisedTrackers":true,"allowAffiliate":false,` +
+	body := `{"data":{"rotatingAdDomains":true,"disguisedTrackers":true,"allowAffiliate":false,` +
 		`"blocklists":[{"id":"oisd","name":"OISD","entries":243971,"updatedOn":"2026-10-03T23:15:14.000Z"}],` +
 		`"natives":[{"id":"apple"}]}}`
 	client := newTestClient(t, http.StatusOK, body, nil)
@@ -17,7 +17,7 @@ func TestGetPrivacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !privacy.DisguisedTrackers || privacy.AllowAffiliate {
+	if !privacy.RotatingAdDomains || !privacy.DisguisedTrackers || privacy.AllowAffiliate {
 		t.Errorf("privacy = %+v", privacy)
 	}
 	if len(privacy.Blocklists) != 1 || privacy.Blocklists[0].ID != "oisd" {
