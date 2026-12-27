@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  # Ensure project builds before running testing matrix
+  # Ensure project builds before running the tests
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -37,6 +37,7 @@ jobs:
           version: latest
 
   generate:
+    name: Generate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,18 +55,12 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  # Run acceptance tests in a matrix with Terraform CLI versions
+  # Run the unit and acceptance tests
   test:
-    name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
+    name: Acceptance Tests
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # The latest Terraform release, so tests follow new versions
-        terraform:
-          - 'latest'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -74,7 +69,8 @@ jobs:
           cache: true
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: ${{ matrix.terraform }}
+          # The latest Terraform release, so tests follow new versions
+          terraform_version: latest
           terraform_wrapper: false
       - run: go mod download
       - env:
