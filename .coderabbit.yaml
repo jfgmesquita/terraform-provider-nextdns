@@ -15,6 +15,10 @@ reviews:
           from the Terraform state. nextdns_profile's Delete does delete the
           profile.
         - Only one of each of these resources per profile is supported.
+        - New attributes follow the same rule: after an upgrade they become
+          managed, so a value set only in the dashboard is reset to its
+          default unless it is added to the configuration. Release notes warn
+          about it.
         Do check that Read removes the resource from the state on HTTP 404,
         and that every attribute has a MarkdownDescription.
   pre_merge_checks:
