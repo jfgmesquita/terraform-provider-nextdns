@@ -12,7 +12,7 @@ make testacc   # acceptance tests: real API, needs NEXTDNS_API_KEY of a test-onl
 golangci-lint run
 ```
 
-CI (`.github/workflows/test.yml`) runs build, lint, `make generate` with a diff check, and all tests. Acceptance tests are skipped when `NEXTDNS_API_KEY` is not set. The repository has no `NEXTDNS_API_KEY` secret, so CI skips them: run them locally before merging changes to resources.
+CI (`.github/workflows/test.yml`) runs build, lint, `make generate` with a diff check, and all tests. Acceptance tests are skipped when `NEXTDNS_API_KEY` is not set. CI runs them with the `NEXTDNS_API_KEY` repository secret (a test-only account). Pull requests from forks do not receive it, so their acceptance tests are skipped.
 
 ## Layout
 
